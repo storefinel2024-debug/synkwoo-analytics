@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Panel de métricas</title>
+<style>
+:root{--bg:#fbfbfa;--panel:#fff;--fg:#1d1f23;--muted:#5c6068;--line:#dcdde0;--bar:#2b5fd9;--bar2:#9db4ee;--ref:#c2410c}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--panel:#1c1f23;--fg:#ececee;--muted:#a3a7ae;--line:#2c2f34;--bar:#7ea2ff;--bar2:#3f5489;--ref:#fb923c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:62rem;margin:0 auto;padding:clamp(1rem,4vw,2.5rem) max(1rem,env(safe-area-inset-left));display:flex;flex-direction:column;gap:1.5rem}
+h1{font-size:clamp(1.5rem,4vw,2rem);margin:0 0 .25rem;line-height:1.2}
+h2{font-size:1.1rem;margin:0}
+.lead{font-size:1.05rem;margin:0;max-width:62ch}
+.nota{color:var(--muted);font-size:.85rem;margin:.4rem 0 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1.1rem;display:flex;flex-direction:column;gap:1rem;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.9rem}
+.stats div{display:flex;flex-direction:column;min-width:0}
+.k{color:var(--muted);font-size:.8rem}
+.v{font-size:1.5rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chart{position:relative;min-height:200px}
+.chart svg{display:block;max-width:100%}
+.chart text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:.8rem;padding:4px 8px;border-radius:6px;white-space:nowrap}
+.leyenda{color:var(--muted);font-size:.8rem;margin:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.82rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;padding-right:14px}
+td.t{white-space:normal;min-width:11rem;max-width:22rem}
+.vacio{color:var(--muted)}
+</style></head>
+<body><main>
+<header>
+  <h1>Panel de métricas</h1>
+  <p class="lead" id="resumen">Cargando datos...</p>
+  <p class="nota" id="nota"></p>
+</header>
+<div id="secciones"></div>
+<script>
+(function () {
+  var fmt = function (n) { return (n == null || !isFinite(n)) ? '—' : Math.round(n).toLocaleString('es-AR'); };
+  var compact = function (n) { return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + ' M' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + ' k' : String(Math.round(n)); };
+  var mediana = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+  var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+  function stats(videos, extra) {
+    var v = videos.map(function (x) { return x.vistas; });
+    var mejor = videos.slice().sort(function (a, b) { return b.vistas - a.vistas; })[0];
+    var items = [['Videos', fmt(videos.length)], ['Vistas en total', fmt(v.reduce(function (a, b) { return a + b; }, 0))],
+      ['Mediana', fmt(mediana(v))], ['Máximo', fmt(Math.max.apply(null, v))], ['Mejor video', mejor ? '#' + mejor.orden : '—']].concat(extra || []);
+    var g = el('div', 'stats');
+    items.forEach(function (it) { var d = el('div'); d.append(el('span', 'k', it[0]), el('span', 'v', it[1])); g.append(d); });
+    return g;
+  }
+
+  function chart(videos, nombre) {
+    var box = el('div', 'chart');
+    var W = Math.max(300, Math.min(880, document.documentElement.clientWidth - 80)), H = 210, bottom = 26, top = 14;
+    var maxV = Math.max.apply(null, videos.map(function (v) { return v.vistas; })) || 1;
+    var step = Math.pow(10, Math.floor(Math.log10(maxV)));
+    var tope = Math.ceil(maxV / step * 2) / 2 * step; if (tope < maxV) tope = maxV;
+    var left = 16 + compact(tope).length * 7, right = 8;
+    var bw = (W - left - right) / videos.length;
+    var y = function (v) { return H - bottom - (v / tope) * (H - bottom - top); };
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Vistas por video de ' + nombre + ', en orden de subida: ' + videos.map(function (v) { return '#' + v.orden + ' ' + v.vistas; }).join(', '));
+    var add = function (tag, attrs, txt) { var e = document.createElementNS(ns, tag); Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+    for (var i = 0; i <= 4; i++) { var t = tope * i / 4; add('line', { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: 'var(--line)' }); add('text', { x: left - 6, y: y(t) + 4, 'text-anchor': 'end' }, compact(t)); }
+    var tip = el('div', 'tip'); tip.hidden = true;
+    videos.forEach(function (v, idx) {
+      var x = left + idx * bw + bw * 0.12, w = bw * 0.76;
+      var r = add('rect', { x: x, y: y(v.vistas), width: w, height: Math.max(1, y(0) - y(v.vistas)), fill: v.vistas === maxV ? 'var(--bar)' : 'var(--bar2)' });
+      var show = function () {
+        tip.textContent = '#' + v.orden + (v.titulo ? ' · ' + v.titulo : '') + ': ' + fmt(v.vistas) + ' vistas'; tip.hidden = false;
+        var s = box.clientWidth / W, tw = tip.offsetWidth, cx = (x + w / 2) * s;
+        tip.style.left = Math.min(Math.max(cx - tw / 2, 0), box.clientWidth - tw) + 'px'; tip.style.top = Math.max(y(v.vistas) * s - 34, 0) + 'px';
+      };
+      r.addEventListener('pointerenter', show); r.addEventListener('pointermove', show); r.addEventListener('pointerleave', function () { tip.hidden = true; });
+      if (bw >= 26) add('text', { x: x + w / 2, y: y(v.vistas) - 4, 'text-anchor': 'middle' }, compact(v.vistas));
+      var paso = Math.max(1, Math.ceil(28 / bw));
+      if (idx % paso === 0) add('text', { x: x + w / 2, y: H - 8, 'text-anchor': 'middle' }, '#' + v.orden);
+    });
+    var m = mediana(videos.map(function (v) { return v.vistas; }));
+    add('line', { x1: left, x2: W - right, y1: y(m), y2: y(m), stroke: 'var(--ref)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' });
+    box.append(svg, tip);
+    return box;
+  }
+
+  function tabla(videos) {
+    var cols = [['#', 'orden', 1], ['Video', 'titulo', 0], ['Subido', 'subido', 0], ['Vistas', 'vistas', 1], ['Antes', 'antes', 1], ['Likes', 'likes', 1], ['Shares', 'shares', 1], ['% visto', 'pctVisto', 1]];
+    var wrap = el('div', 'scroll'), t = el('table'), h = el('thead'), hr = el('tr');
+    cols.forEach(function (c) { hr.append(el('th', c[2] ? 'n' : '', c[0])); });
+    h.append(hr); t.append(h);
+    var b = el('tbody');
+    videos.slice().sort(function (a, c) { return c.orden - a.orden; }).forEach(function (v) {
+      var tr = el('tr');
+      cols.forEach(function (c) {
+        var val = v[c[1]], td = el('td', (c[2] ? 'n ' : '') + (c[1] === 'titulo' ? 't' : ''));
+        td.textContent = c[1] === 'orden' ? '#' + val : (val == null || val === '') ? '—' : (typeof val === 'number' ? (c[1] === 'pctVisto' ? String(val) : fmt(val)) : val);
+        tr.append(td);
+      });
+      b.append(tr);
+    });
+    t.append(b); wrap.append(t);
+    return wrap;
+  }
+
+  function seccion(titulo, datos, extra, leyenda) {
+    var s = el('section', 'card'); s.append(el('h2', '', titulo));
+    if (!datos || !datos.videos.length) { s.append(el('p', 'vacio', 'Todavía no hay datos.')); return s; }
+    s.append(stats(datos.videos, extra), chart(datos.videos, titulo), el('p', 'leyenda', leyenda), tabla(datos.videos));
+    return s;
+  }
+
+  fetch('data.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+    var yt = d.youtube, tt = d.tiktok;
+    var med = function (x) { return x ? fmt(mediana(x.videos.map(function (v) { return v.vistas; }))) : '—'; };
+    document.getElementById('resumen').textContent = 'YouTube tiene ' + (yt ? yt.videos.length : 0) + ' videos con una mediana de ' + med(yt) +
+      ' vistas. TikTok tiene ' + (tt ? tt.videos.length : 0) + ' videos con una mediana de ' + med(tt) + ' vistas.';
+    document.getElementById('nota').textContent = 'Actualizado: ' + d.actualizado + '. Las cifras son las de cada plataforma al momento de la carga.';
+    var cont = document.getElementById('secciones'); cont.style.display = 'flex'; cont.style.flexDirection = 'column'; cont.style.gap = '1.5rem';
+    var leyenda = 'Cada barra es un video, en orden de subida. La línea punteada marca la mediana. "Antes" es el valor de la carga anterior.';
+    cont.append(seccion('YouTube Shorts', yt, yt ? [['Suscriptores', fmt(Number(yt.suscriptores))]] : [], leyenda),
+                seccion('TikTok', tt, tt ? [['Seguidores', fmt(tt.seguidores)]] : [], leyenda));
+  }).catch(function () { document.getElementById('resumen').textContent = 'No se pudieron cargar los datos.'; });
+})();
+</script>
+</main></body></html>
