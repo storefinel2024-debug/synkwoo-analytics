@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authorization result - Synkwoo Analytics</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css"></head>
+<body><main>
+<h1>Authorization result</h1>
+<p class="lead" id="estado">Reading the response...</p>
+<p id="bloque" hidden>Copy this code and paste it in the terminal:</p>
+<p><code id="codigo" style="word-break:break-all"></code></p>
+<p><button id="copiar" hidden>Copy code</button></p>
+<p id="error" hidden></p>
+<nav aria-label="Pages"><a href="index.html">Home</a><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a></nav>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var code = q.get('code'), err = q.get('error');
+  var estado = document.getElementById('estado');
+  if (code) {
+    estado.textContent = 'TikTok authorized the app.';
+    document.getElementById('bloque').hidden = false;
+    document.getElementById('codigo').textContent = code;
+    var b = document.getElementById('copiar');
+    b.hidden = false;
+    b.addEventListener('click', function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(code).then(function () { b.textContent = 'Copied'; });
+    });
+  } else {
+    estado.textContent = err ? 'Authorization failed.' : 'No authorization response in this address.';
+    if (err) {
+      var e = document.getElementById('error');
+      e.hidden = false;
+      e.textContent = err + ': ' + (q.get('error_description') || '');
+    }
+  }
+})();
+</script>
+</main></body></html>
